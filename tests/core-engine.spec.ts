@@ -856,6 +856,16 @@ describe('outcomes', () => {
     h.engine.stopTicket(ticketId, 'Human asked to stop')
     expect(h.withdrawn).toEqual([key('attention-reply', asked.attention!.id)])
   })
+  it('counts a message read in the same tick as the ticket-ending report as read, so it is not sent back to Eval', () => {
+    const h = harness()
+    const ticketId = accepted(h).ticketId!
+    h.settle()
+    h.engine.receive(trigger('2', { actor: guest })); h.pump()
+    h.read(ticketId)
+    h.engine.report(ticketId, { state: 'progress', summary: 'working' })
+    h.engine.stopTicket(ticketId, 'Human asked to stop')
+    expect(h.requests.filter(candidate => candidate.triggers[0]!.id === '2')).toEqual([])
+  })
 })
 describe('attach', () => {
   it('sends the routing note for a message the worker has, ends an Eval that holds only that message, and refuses a ticket a person stopped or the Policy no longer holds', () => {
