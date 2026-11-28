@@ -848,6 +848,14 @@ describe('outcomes', () => {
     expect(ticketOutcome(h.repo.tickets.get(ticketId)!)).toBe('stopped')
     expect(ticketOutcome({})).toBeUndefined()
   })
+  it('withdraws a still-unsent attention reply when the ticket ends with its question open', () => {
+    const h = harness()
+    const ticketId = accepted(h).ticketId!
+    const asked = h.engine.report(ticketId, { state: 'progress', summary: 'need a call', question: 'Merge it?' })
+    expect(h.withdrawn).toEqual([])
+    h.engine.stopTicket(ticketId, 'Human asked to stop')
+    expect(h.withdrawn).toEqual([key('attention-reply', asked.attention!.id)])
+  })
 })
 describe('attach', () => {
   it('sends the routing note for a message the worker has, ends an Eval that holds only that message, and refuses a ticket a person stopped or the Policy no longer holds', () => {

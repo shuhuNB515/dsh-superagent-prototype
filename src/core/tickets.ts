@@ -353,7 +353,10 @@ export class Tickets extends EnginePart {
       && (!readBefore(input, until) || ticket.undelivered.includes(input.id)) ? [input.id] : []))
     // An end dated earlier, such as a PR's merge, does not move the ticket's last change back.
     ticket.ended = { at, by, outcome, ...why }; ticket.undelivered = []; ticket.updatedAt = this.now()
+    // Ending the ticket clears its attention question, so a reply to it that has not gone out yet is withdrawn from the outbox.
+    const attention = ticket.attention
     delete ticket.attention; delete ticket.delivery
+    if (attention) this.replies.withdrawAttention(attention.id)
     // The Assignments the end stops end with it; the ticket's end says why.
     for (const assignment of stopping) { assignment.state = 'ended'; assignment.endedAt = at }
     this.repo.tickets.save(ticket)
