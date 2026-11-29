@@ -148,6 +148,31 @@ describe('feishu source', () => {
     expect(h.store.threads.get('feishu:oc_1:om_root')?.meta.pollError).toContain('rate limited')
     h.store.close()
   })
+  it('caps the per-thread seen checkpoint so it does not grow without bound', async () => {
+    const h = host()
+    const source = feishuTrigger({ message_id: 'om_root', chat_id: 'oc_1', chat_type: 'group', sender_id: MEMBER, sender_type: 'user', content: '@bot fix', create_time: '1', mentions: [{ id: 'ou_bot' }] }, 'ou_bot', 'cli_bot')!
+    h.store.triggers.save(source)
+    subscribed(h, source.threads[0]!, { chatId: 'oc_1', messageId: 'om_root', sourceTriggerId: source.id })
+    h.store.threads.save({ ...h.store.threads.get('feishu:oc_1:om_root')!, createdAt: '2025-09-01T00:00:00Z',
+      lastAt: new Date().toISOString() })
+    // A long-lived thread with a large already-seen checkpoint; the polled round adds one more id on top of it.
+    const history = Array.from({ length: 1_000 }, (_, index) => `om_seen_${index}`)
+    h.store.set('thread-seen:feishu:oc_1:om_root', history)
+    h.store.set('thread-initialized:feishu:oc_1:om_root', true)
+    const reply = { message_id: 'om_reply', chat_id: 'oc_1', msg_type: 'text', content: 'more details', sender: { id: 'ou_guest', sender_type: 'user' }, create_time: '1757376000000', thread_id: 'omt_1', root_id: 'om_root', mentions: [] }
+    const lark = vi.spyOn(h.commands, 'lark').mockImplementation(async args => {
+      if (args[0] === 'api') return { items: [{ message_id: 'om_root', chat_id: 'oc_1', thread_id: 'omt_1' }] }
+      if (args[1] === '+messages-mget') return { messages: [] }
+      return { thread_id: 'omt_1', has_more: false, messages: [reply] }
+    })
+    await pollFeishuThreads(h)
+    const seen = h.store.get('thread-seen:feishu:oc_1:om_root') as string[]
+    expect(seen).toHaveLength(1_000)
+    expect(seen).toContain('om_reply')
+    expect(seen).not.toContain('om_seen_0')
+    expect(seen.at(-1)).toBe('om_reply')
+    h.store.close()
+  })
   it('translates a polled topic reply as the event consumer translates the live event', async () => {
     const h = host()
     // A direct-message chat the bot knows from its events.

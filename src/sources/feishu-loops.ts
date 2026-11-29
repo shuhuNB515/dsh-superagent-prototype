@@ -17,6 +17,8 @@ import type { FeishuConfig } from './feishu.ts'
 
 export const runFeishu = (ctx: SourceContext, signal: AbortSignal): Promise<unknown> =>
   Promise.allSettled([watch, backfillLoop, chatNamesLoop].map(loop => loop(ctx, signal)))
+/** Seen message IDs kept per polled thread: dedup only revisits what the polling can re-read, so older ids are dropped. */
+const SEEN_KEEP = 1_000
 const enabled = (ctx: SourceContext): FeishuConfig | undefined => ctx.config<FeishuConfig>(SOURCE)
 const bot = (ctx: SourceContext): FeishuBot => {
   const resolved = ctx.deployment.feishu
@@ -235,7 +237,7 @@ async function pollThread(ctx: SourceContext, thread: Thread, signal?: AbortSign
       const result = await readFeishu(commands, ref, `feishu/${ref.triggerId}/${section}`, pageSize)
       if ('message' in result && result.message) known.add(result.message.message_id)
     }
-    ctx.state.set(checkpoint, [...known])
+    ctx.state.set(checkpoint, [...known].slice(-SEEN_KEEP))
   }
   const direct = ctx.state.get(KV.feishu.chats)?.[ref.chatId] === true
   const since = Date.parse(thread.createdAt)
@@ -259,7 +261,7 @@ async function pollThread(ctx: SourceContext, thread: Thread, signal?: AbortSign
       await receive(ctx, trigger)
     }
     result.messages.forEach(message => known.add(message.message_id))
-    ctx.state.set(checkpoint, [...known])
+    ctx.state.set(checkpoint, [...known].slice(-SEEN_KEEP))
     if (initialized && encounteredKnown) break
     resource = result.next_resource
   }
