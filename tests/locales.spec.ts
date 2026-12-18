@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import type { EffectKind } from '../src/app/effects.ts'
 import { en, zh, type DshSuperagentKey } from '../src/client/locales.ts'
-import { reasonLabel, type T } from '../src/client/text.ts'
+import { reasonLabel, when, type T } from '../src/client/text.ts'
 import { REASONS, USER_ERRORS } from '../src/core/index.ts'
 
 const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map(match => match[1]).sort()
@@ -22,6 +22,16 @@ it('words a reason by its code with its values, each of a batch, and words a per
   // A code the panel has no words for reads as the host words it.
   expect(reasonLabel(t, { code: 'some_new_filter' })).toBe('some_new_filter')
   expect(reasonLabel(t, 'The button is already blue')).toBe('The button is already blue')
+})
+
+it('never rounds a relative timestamp up to the next band boundary', () => {
+  const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+  const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString()
+  expect(when(minutesAgo(59.7), 'en')).not.toMatch(/60 minutes/)
+  expect(when(minutesAgo(59.7), 'en')).toMatch(/59 minutes/)
+  expect(when(hoursAgo(23.9), 'en')).not.toMatch(/24 hours/)
+  expect(when(hoursAgo(23.9), 'en')).toMatch(/23 hours/)
+  expect(when(minutesAgo(30), 'en')).toMatch(/30 minutes/)
 })
 
 it('names every health entry of dsh-superagent itself, which the overview shows when it fails', () => {
