@@ -41,6 +41,11 @@ export class RetryHealth {
     if (state) { state.active = undefined; state.settled = true }
   }
 
+  /** Drop all state of a session that no longer exists, so its entry does not live for the process lifetime. */
+  forget(sessionId: string): void {
+    this.sessions.delete(sessionId)
+  }
+
   get(sessionId: string): BudgetRetryStatus | undefined {
     const status = this.sessions.get(sessionId)?.active?.status
     return status ? { ...status } : undefined

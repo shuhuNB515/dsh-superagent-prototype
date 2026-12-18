@@ -105,6 +105,16 @@ it('clears when the active request now retries a different failure, not when the
   expect(health.get('worker')?.since).toBe('2026-09-21T08:00:04.000Z')
 })
 
+it('forgets a disposed session so its state is not kept for the process lifetime', () => {
+  const health = new RetryHealth(); health.observe('worker', retry(1)); health.observe('other', retry(2))
+  expect(health.list()).toHaveLength(2)
+  health.forget('worker')
+  expect(health.get('worker')).toBeUndefined()
+  expect(health.list().map(status => status.sessionId)).toEqual(['other'])
+  health.observe('worker', retry(3))
+  expect(health.get('worker')?.attempts).toBe(1)
+})
+
 it.each(['turn/end', 'turn/start', 'step/start', 'idle', 'disposed'])('clears active status at %s without reviving on late events', boundary => {
   const health = new RetryHealth(); health.observe('worker', retry(1))
   if (boundary === 'idle' || boundary === 'disposed') health.clear('worker')
