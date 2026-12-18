@@ -16,6 +16,11 @@ export function githubAddress(url: string, repository: string): { number: number
   if (!match || !sameName(match[1]!, repository)) return undefined
   return { number: Number(match[3]), pr: match[2]!.toLowerCase() !== 'issues', ...match[4] ? { discussion: Number(match[4]) } : {} }
 }
+/** Parses the API subject URL of a review comment notification (`pulls/comments/<id>`) in `repository`. */
+export function githubCommentAddress(url: string, repository: string): string | undefined {
+  const comment = /^https:\/\/api\.github\.com\/repos\/([^/]+\/[^/]+)\/pulls\/comments\/(\d+)\/?$/i.exec(url)
+  return comment && sameName(comment[1]!, repository) && /^\d+$/.test(comment[2]!) ? `pulls/comments/${comment[2]}` : undefined
+}
 /** GitHub returns a deleted account as `null` and displays it as `ghost`. */
 export const UserSchema = z.looseObject({ login: z.string(), type: z.string().optional() }).nullable()
   .transform(user => user ?? { login: 'ghost', type: 'User' })
