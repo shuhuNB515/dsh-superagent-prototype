@@ -24,6 +24,14 @@ it('words a reason by its code with its values, each of a batch, and words a per
   expect(reasonLabel(t, 'The button is already blue')).toBe('The button is already blue')
 })
 
+it('joins a batch of reasons with the separator of the active language', () => {
+  const translate = (words: typeof zh | typeof en) => ((key: DshSuperagentKey, values: Record<string, string> = {}) =>
+    (words[key] ?? key).replace(/\{(\w+)\}/g, (_match, name: string) => values[name] ?? '')) as T
+  const reasons = [{ code: 'not_a_member', triggerId: '1' }, { code: 'no_mention', triggerId: '2' }] as const
+  expect(reasonLabel(translate(zh), reasons)).toBe(`${zh['reason.not_a_member']}；${zh['reason.no_mention']}`)
+  expect(reasonLabel(translate(en), reasons)).toBe(`${en['reason.not_a_member']}; ${en['reason.no_mention']}`)
+})
+
 it('names every health entry of dsh-superagent itself, which the overview shows when it fails', () => {
   // Each entry by its writer: dsh-superagent, the model budget retries, every kind of the effect queue, Channel messages, the
   // Executor and the unavailable Evals of the last hour.
