@@ -110,6 +110,19 @@ it('counts triggers per Source and lists them newest first, optionally only the 
   store.close()
 })
 
+it('counts accepted decisions only on arrivals that passed source filtering', () => {
+  const store = new Store(join(directory, 'flow.sqlite'))
+  const trigger = (id: string) => ({ id, source: 'feishu', threads: [{ source: 'feishu', id: 'x' }], actor: { source: 'feishu', id: 'a' }, human: true, at: '2026-09-23T00:00:00Z', text: id, meta: {} })
+  store.triggers.save(trigger('kept'))
+  store.triggers.save(trigger('filtered'))
+  store.triggers.saveDisposition('filtered', { filtered: { code: 'chat_not_allowed' }, fanout: [], at: '' })
+  const decision = (id: string, triggerIds: string[]): Decision => ({ id, evalId: '', threadKey: 'feishu:x', triggerIds, policyVersion: '', at: id, kind: 'accept', reason: [], strength: 'explicit' })
+  store.decisions.save(decision('d1', ['kept']))
+  store.decisions.save(decision('d2', ['filtered']))
+  expect(store.read.flow('2026-09-22T00:00:00Z')).toEqual({ judged: 1, accepted: 1 })
+  store.close()
+})
+
 it('links a Thread to the page its Source named, or else to the message that started it', () => {
   const store = new Store(join(directory, 'links.sqlite'))
   const thread = (keyValue: string, source: string, id: string, meta: Record<string, unknown> = {}) => store.threads.save({ key: keyValue, ref: { source, id }, createdAt: '', subscriptions: [], correlated: [], pending: [], meta })
