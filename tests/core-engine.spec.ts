@@ -1130,6 +1130,15 @@ describe('ticket commands', () => {
     expect(h.executor.stop).toHaveBeenCalledOnce()
     expect(h.executor.start).toHaveBeenLastCalledWith(expect.objectContaining({ id: ticketId }), retried.assignments[1])
   })
+
+  it('reports a second same-millisecond status request as not queued', () => {
+    const h = harness()
+    const ticketId = accepted(h).ticketId!
+    h.engine.report(ticketId, { state: 'waiting', summary: 'idle' })
+    expect(h.engine.requestStatus(ticketId)).toBe(true)
+    expect(h.engine.requestStatus(ticketId)).toBe(false)
+    expect(h.repo.tickets.get(ticketId)!.inputs.filter(input => input.kind === 'text' && input.text.includes('status-only'))).toHaveLength(1)
+  })
 })
 describe('failed deliveries', () => {
   it('forgets a failed delivery once a new Assignment takes over or the ticket ends', () => {
