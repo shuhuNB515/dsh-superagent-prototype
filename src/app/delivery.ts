@@ -80,7 +80,9 @@ export class AgentDelivery {
       else if (mode === 'steer') agent.steer(message)
       else agent.followup(message)
     }
-    accepted?.()
+    // Acknowledge only after the message is durable: a producer that treats `accepted` as its own commit point
+    // must not drop its retry record while the message can still be lost in a crash before the flush.
     await this.ctx.sessionPersistence.flush()
+    accepted?.()
   }
 }
