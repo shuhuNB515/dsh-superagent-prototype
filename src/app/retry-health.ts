@@ -78,7 +78,12 @@ export class RetryHealth {
     if (data.turn > state.turn || data.step > state.step) Object.assign(state, { turn: data.turn, step: data.step, ended: false, settled: false, active: undefined })
     if (event.type === 'step/start' || state.settled) return
     if (typeof data.retryId !== 'string' || !data.retryId || typeof data.provider !== 'string' || typeof data.retry !== 'number' || !Number.isInteger(data.retry) || data.retry < 1) return
-    if (!budgetFailure(data.failure)) { state.active = undefined; return }
+    // A non-budget retry only resolves a recorded budget wait of the same request chain. Another chain of this
+    // session retrying for an unrelated reason says nothing about whether the recorded budget failure recovered.
+    if (!budgetFailure(data.failure)) {
+      if (state.active?.id === data.retryId) state.active = undefined
+      return
+    }
     const attempts = Math.min(data.retry, Number.MAX_SAFE_INTEGER)
     const previous = state.active?.id === data.retryId && state.active.provider === data.provider ? state.active.status : undefined
     if (previous && attempts <= previous.attempts) return

@@ -105,6 +105,15 @@ it('clears when the active request now retries a different failure, not when the
   expect(health.get('worker')?.since).toBe('2026-09-21T08:00:04.000Z')
 })
 
+it('keeps a recorded budget wait when a different request chain retries for a non-budget reason', () => {
+  const health = new RetryHealth(); health.observe('worker', retry(1))
+  expect(health.get('worker')).toBeDefined()
+  health.observe('worker', retry(2, { retryId: 'chain-b', failure: { code: 'RATE_LIMIT', status: 429, message: 'Try later' } }))
+  expect(health.get('worker')).toBeDefined()
+  health.observe('worker', retry(3, { failure: { code: 'RATE_LIMIT', status: 429, message: 'Try later' } }))
+  expect(health.get('worker')).toBeUndefined()
+})
+
 it.each(['turn/end', 'turn/start', 'step/start', 'idle', 'disposed'])('clears active status at %s without reviving on late events', boundary => {
   const health = new RetryHealth(); health.observe('worker', retry(1))
   if (boundary === 'idle' || boundary === 'disposed') health.clear('worker')
