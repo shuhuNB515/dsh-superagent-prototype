@@ -147,7 +147,8 @@ export class Evals extends EnginePart {
     // A follow-up that reached a ticket is its worker's to judge: the main Session may only stop the work on it.
     if (outcome.kind !== 'stop') this.leftToWorkers(trigger)
     const thread = held ?? this.thread(trigger.threads[0]!)
-    const evaluation = held?.evaluating ?? this.directEval(thread, trigger, outcome.kind, outcome.kind === 'stop' ? outcome.ticketId : undefined)
+    const evaluation = held?.evaluating ?? this.directEval(thread, trigger, outcome.kind, outcome.kind === 'stop' ? outcome.ticketId : undefined,
+      outcome.kind === 'accept' ? outcome.rules : undefined)
     // An inferred candidate is accepted only on enabled rules its assessment matched, while assessments may accept.
     if (outcome.kind === 'accept' && evaluation.strength !== 'explicit' && !this.policy().admitsInferred(outcome.rules ?? [])) {
       throw new UserError('notExplicit')
@@ -268,10 +269,13 @@ export class Evals extends EnginePart {
    * ticket. It is decided at once, beside an Eval its Thread may have in progress, and takes the Trigger out of the queue.
    * Its id names the outcome's kind, so a stop and an accept of one message at the same moment are two Decisions.
    */
-  private directEval(thread: Thread, trigger: Trigger, kind: AssessmentOutcome['kind'], ticketId?: string): Evaluation {
+  private directEval(thread: Thread, trigger: Trigger, kind: AssessmentOutcome['kind'], ticketId?: string, rules?: string[]): Evaluation {
     const policy = this.policy()
     const gate = policy.gate(trigger, thread, this.ticketsOnThread(thread))
     if (!gate.admissible) throw new UserError('notAdmissible', { reason: gate.reason })
+    // Reject an unauthorised inferred accept before taking the Trigger out of the pending queue. Otherwise the
+    // UserError leaves it neither queued nor held nor decided, so no later pass would ever assess it again.
+    if (kind === 'accept' && gate.strength !== 'explicit' && !policy.admitsInferred(rules ?? [])) throw new UserError('notExplicit')
     const at = this.now()
     if (thread.pending.includes(trigger.id)) { thread.pending = thread.pending.filter(id => id !== trigger.id); this.repo.threads.save(thread) }
     const id = key('eval', thread.key, 'direct', trigger.id, kind, ...ticketId ? [ticketId] : [], at)

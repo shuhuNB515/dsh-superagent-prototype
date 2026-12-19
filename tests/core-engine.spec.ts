@@ -934,6 +934,18 @@ describe('direct decisions', () => {
       rules: ['r1'] })).toMatchObject({ kind: 'accept', strength: 'inferred' })
     expect(() => h.engine.decide('missing', { kind: 'ignore', reason: 'x' })).toThrow(new UserError('unknownTrigger'))
   })
+  it('keeps a queued Trigger assessmentable when a direct inferred accept is rejected as not explicit', () => {
+    const h = harness()
+    const decision = accepted(h)
+    h.engine.receive(trigger('2', { actor: guest }))
+    h.engine.stopTicket(decision.ticketId!, 'not needed')
+    expect(h.repo.threads.get('chat:t1')?.pending).toEqual(['2'])
+    expect(() => h.engine.decide('2', { kind: 'accept', title: 'Fix', scope: 'small', reason: 'routed' })).toThrow(new UserError('notExplicit'))
+    expect(h.repo.threads.get('chat:t1')?.pending).toEqual(['2'])
+    h.pump()
+    expect(h.engine.candidate('2')).toMatchObject({ strength: 'inferred' })
+  })
+
   it('accepts an inferred candidate only on rules the Policy admits, whoever names them', () => {
     const h = harness({ admitsInferred: rules => rules.includes('enabled') })
     accepted(h)
