@@ -75,6 +75,7 @@ const TEXT = {
   'historySource.vocabulary-migration': ['升级迁移', 'Upgrade migration'],
   'historySource.settings-migration': ['升级迁移', 'Upgrade migration'],
   listSeparator: ['、', ', '],
+  reasonSeparator: ['；', '; '],
   labelSeparator: ['：', ': '],
   lang: ['zh', 'en'],
   automatedEarlier: ['同一发送者之前还有 {count} 条自动消息', '{count} earlier automated messages from the same sender'],
