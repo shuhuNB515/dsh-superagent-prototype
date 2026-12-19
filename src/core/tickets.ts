@@ -150,8 +150,7 @@ export class Tickets extends EnginePart {
   requestStatus(ticketId: string): boolean {
     const ticket = this.require(ticketId)
     if (!liveTicket(ticket) || runningAssignment(ticket)?.report?.state !== 'waiting') return false
-    this.addInput(ticket, { id: `status:${ticketId}:${ticket.updatedAt}`, kind: 'text', text: STATUS_REQUEST, at: this.now() })
-    return true
+    return this.addInput(ticket, { id: `status:${ticketId}:${ticket.updatedAt}`, kind: 'text', text: STATUS_REQUEST, at: this.now() })
   }
   /**
    * Stops a ticket on behalf of a human, ending any active assignments.
@@ -231,17 +230,18 @@ export class Tickets extends EnginePart {
    * Add an Input once (idempotently) and ask the Executor to deliver it, or to launch again a pending Assignment whose launch
    * failed once no person is waited for: a Policy change alone does not launch it again.
    */
-  addInput(ticket: Ticket, input: TicketInput): void {
-    if (ticket.inputs.some(existing => existing.id === input.id)) return
+  addInput(ticket: Ticket, input: TicketInput): boolean {
+    if (ticket.inputs.some(existing => existing.id === input.id)) return false
     ticket.inputs.push(input); ticket.updatedAt = this.now()
     // Hold back automated inputs while the worker is waiting on a person.
     const held = liveTicket(ticket) && automatic(input) && waitsForPerson(ticket)
     if (!held) ticket.undelivered.push(input.id)
     this.repo.tickets.save(ticket)
-    if (!liveTicket(ticket) || held) return
+    if (!liveTicket(ticket) || held) return true
     const running = runningAssignment(ticket), latest = latestAssignment(ticket)
     if (running) this.options.executor.deliver(ticket, running)
     else if (latest?.state === 'pending' && !waitsForPerson(ticket)) this.options.executor.start(ticket, latest)
+    return true
   }
   /**
    * Resume an ended ticket under its unchanged Mandate when a person's message on one of its Threads waits for it: no Eval
