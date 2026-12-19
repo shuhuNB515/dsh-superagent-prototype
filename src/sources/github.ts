@@ -5,8 +5,8 @@ import { sameName } from '../infra/text.ts'
 import { GithubAccountsSchema } from '../deployment.ts'
 import { CliError, validItems, type Tally } from '../infra/commands.ts'
 import { ciCounts, ciFact, ciFailures, ciSummary, githubThreadContext, pullChecks } from './github-read.ts'
-import { branchCiTrigger, ciTrigger, commentTrigger, CommentSchema, githubAddress, issueTrigger, IssueSchema, pullTrigger, SOURCE }
-  from './github-trigger.ts'
+import { branchCiTrigger, ciTrigger, commentTrigger, CommentSchema, githubAddress, githubCommentAddress, issueTrigger, IssueSchema,
+  pullTrigger, SOURCE } from './github-trigger.ts'
 import { githubLink, sendGithub } from './github-channel.ts'
 import type { GithubComment, PullRef } from './github-trigger.ts'
 import { observePull, pullsOf, readPull, type Pull } from './github-pull.ts'
@@ -317,7 +317,20 @@ async function pollNotifications(ctx: SourceContext, round: Round): Promise<{ co
   const items = new Map(Object.entries(retries).map(([number, retry]) => [Number(number), retry]))
   for (const notification of notifications.reverse()) {
     if (!sameName(notification.repository.full_name, repository)) continue
-    const address = githubAddress(notification.subject.url ?? '', repository)
+    let address = githubAddress(notification.subject.url ?? '', repository)
+    // An inline review comment notification names the standalone comment, not its PR. Read it once for the PR it
+    // belongs to, so an @mention in an inline comment reaches the same assessment as one in a PR conversation.
+    const commentPath = githubCommentAddress(notification.subject.url ?? '', repository)
+    if (!address && commentPath) {
+      try {
+        const comment = await commands.api(ListedSchema, commentPath)
+        const pr = /\/pulls\/(\d+)$/.exec(comment.pull_request_url ?? '')
+        if (pr) address = { number: Number(pr[1]), pr: true }
+      } catch (error) {
+        if (stopped(ctx, round)) return { count: notifications.length, interval }
+        if (!deleted(error)) round.tally.skipped++
+      }
+    }
     if (!address || address.discussion || items.has(address.number)) continue
     const { number, pr } = address
     items.set(number, { since: [state.get(KV.github.cursor(number)) ?? since, since].sort().at(-1)!, pr })

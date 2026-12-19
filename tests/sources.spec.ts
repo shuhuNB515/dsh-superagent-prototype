@@ -5,7 +5,8 @@ import { backfillChat, consumerRetry, feishuKind, feishuTriggerId, feishuRef, fe
 import { KV } from '../src/kv.ts'
 import { apply as applyFeishu, pollThreads as pollFeishuThreads } from '../src/sources/feishu.ts'
 import { runFeishu } from '../src/sources/feishu-loops.ts'
-import { commentTrigger, githubAddress, githubChannel, issueTrigger, type GithubComment, type GithubIssue } from '../src/sources/github-trigger.ts'
+import { commentTrigger, githubAddress, githubChannel, githubCommentAddress, issueTrigger, type GithubComment, type GithubIssue }
+  from '../src/sources/github-trigger.ts'
 import { claimPull, observePull, pullEndNotices, pullOf, ticketBranch, type Pull } from '../src/sources/github-pull.ts'
 import { ciCounts, ciFact, ciSummary } from '../src/sources/github-read.ts'
 import { apply as applyGithub, githubKind, pollFailure, pollRound } from '../src/sources/github.ts'
@@ -343,6 +344,13 @@ describe('github source', () => {
     expect(commentTrigger({ id: 10, body: 'mail@agent-bot.example', user: { login: 'alice', type: 'User' } }, { number: 7, isPr: true }, 'conversation', 'agent-bot')).not.toHaveProperty('addressed')
     expect(commentTrigger({ id: 11, body: 'pushed', user: { login: 'Agent-Bot', type: 'User' } }, { number: 7, isPr: true }, 'conversation', 'agent-bot').human).toBe(false)
   })
+  it('reads the API path of a review-comment notification subject only for this repository', () => {
+    expect(githubCommentAddress('https://api.github.com/repos/acme/widgets/pulls/comments/77', 'acme/widgets'))
+      .toBe('pulls/comments/77')
+    for (const url of ['https://api.github.com/repos/acme/gadgets/pulls/comments/77', 'https://github.com/acme/widgets/pull/7#discussion_r77',
+      'https://api.github.com/repos/acme/widgets/pulls/77', '']) expect(githubCommentAddress(url, 'acme/widgets')).toBeUndefined()
+  })
+
   it('reads the address of an Issue, a PR or a review comment of the repository, and nothing else', () => {
     expect(githubAddress('https://api.github.com/repos/acme/widgets/pulls/9', 'acme/widgets')).toEqual({ number: 9, pr: true })
     expect(githubAddress('https://api.github.com/repos/Acme/Widgets/issues/12', 'acme/widgets')).toEqual({ number: 12, pr: false })
@@ -620,6 +628,21 @@ describe('github source', () => {
     github(h, { notifications: [notification(16)] })
     await expect(pollRound(h)).rejects.toThrow('#16: Error: gh: Not Found (HTTP 404)')
     expect(h.store.get('github-retry')).toEqual({ 16: expect.objectContaining({ pr: false }) })
+    h.store.close()
+  })
+  it('resolves a notified inline review comment to its PR so the PR is assessed', async () => {
+    const h = host()
+    h.store.set('github-since', '2026-09-08T00:00:00.000Z')
+    const inline = { ...notification(9, 'pulls'), subject: { url: 'https://api.github.com/repos/acme/widgets/pulls/comments/77',
+      type: 'PullRequestReviewComment', title: '' } }
+    const routes: Record<string, unknown> = { notifications: [inline],
+      'pulls/comments/77': { id: 77, body: '@agent-bot fix this', user: { login: 'carol', type: 'User' },
+        pull_request_url: 'https://api.github.com/repos/acme/widgets/pulls/9' },
+      'pulls/9': openPull(9) }
+    const reads = github(h, routes)
+    await pollRound(h)
+    expect(reads).toContain('pulls/comments/77')
+    expect(reads).toContain('pulls/9')
     h.store.close()
   })
   it('skips and counts a notification or comment it cannot read, and names the count in the health', async () => {
