@@ -30,7 +30,7 @@ function fixture(history: UserMessage[] = []) {
     inbox.nextStep.splice(0); inbox.nextTurn.splice(0)
     ctx.emit('session/event', agent.session, event(message))
   }
-  return { agent, agents, inbox, steer, followup, injected, open, read, close, flush, send, inject, holds, consume, signal }
+  return { agent, agents, delivery, inbox, steer, followup, injected, open, read, close, flush, send, inject, holds, consume, signal }
 }
 
 it.each(['queue', 'steer'] as const)('delivers %s as an orchestrator relay, deduplicating pending and consumed messages', async mode => {
@@ -84,6 +84,15 @@ it.each(['pending', 'consumed'] as const)('recognizes legacy user RPC identity i
   expect(old.source.kind).toBe('user')
   await f.send('different-request')
   expect(f.steer).toHaveBeenCalledOnce()
+})
+
+it('acknowledges the producer only after the message is durable', async () => {
+  const f = fixture()
+  const order: string[] = []
+  f.flush.mockImplementation(async () => { order.push('flush') })
+  await f.delivery.send(f.agent, 'request', '{"event_id":"event"}', 'steer', f.signal.signal, undefined, () => { order.push('accepted') })
+  expect(order.at(-1)).toBe('accepted')
+  expect(order.filter(item => item === 'flush').length).toBeGreaterThan(0)
 })
 
 it('retries a failed durability barrier without another delivery and permits concurrent retries', async () => {
