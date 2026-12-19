@@ -23,7 +23,10 @@ export const withMentionNames = (text: string, mentions: { key?: string | undefi
  * string, whereas topic/thread pages return a local timestamp string such as `2026-09-11 12:00`.
  */
 export function feishuTime(value: string): string {
-  const time = /^\d+$/.test(value) ? Number(value) : Date.parse(value)
+  const time = /^\d+$/.test(value) ? Number(value)
+    // Feishu's formatted topic timestamps carry no zone and are wall-clock times in its home timezone (UTC+8).
+    // Parse them there rather than in the host's timezone, which would shift messages on an overseas deployment.
+    : Date.parse(/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2})?$/.test(value) ? `${value.replace(' ', 'T')}+08:00` : value)
   if (!Number.isFinite(time)) throw new Error(`Unreadable Feishu message time: ${value}`)
   return new Date(time).toISOString()
 }

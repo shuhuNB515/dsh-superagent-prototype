@@ -176,9 +176,11 @@ describe('feishu source', () => {
     expect(live).toMatchObject({ addressed: 'direct', threads: [{ source: 'feishu', id: 'oc_dm:om_root' }] })
     h.store.close()
   })
-  it('reads message times given as epoch milliseconds or as local times, and refuses others', () => {
+  it('reads message times given as epoch milliseconds or as Feishu wall-clock times, and refuses others', () => {
     expect(feishuTime('1757376000000')).toBe('2025-09-09T00:00:00.000Z')
-    expect(feishuTime('2026-09-11 12:00')).toBe(new Date(2026, 8, 11, 12, 0).toISOString())
+    // Formatted topic times are wall-clock times in Feishu's home timezone, independent of the host's zone.
+    expect(feishuTime('2026-09-11 12:00')).toBe('2026-09-11T04:00:00.000Z')
+    expect(feishuTime('2026-09-11T12:00:30')).toBe('2026-09-11T04:00:30.000Z')
     expect(() => feishuTime('soon')).toThrow('Unreadable Feishu message time')
   })
   it('polls a subscribed topic while a live ticket follows it or it had a message in the last two weeks', async () => {
