@@ -67,7 +67,7 @@ export function migrateTo11(store: Store): void {
   // Source read pages, prompt previews, and Feishu message links are now cached in memory instead of SQLite.
   store.db.exec(`DELETE FROM kv WHERE key LIKE 'feishu-read:%' OR key LIKE 'github-read:%' OR key LIKE 'feishu-source-link:%'
     OR key LIKE '%:prompt-preview/%'`)
-  queueEarlierWork(store)
+  step('the legacy main-Session queues', () => queueEarlierWork(store))
   // Convert dropped-message prose reasons into reason codes localized by the panel.
   store.db.exec(`UPDATE outbox SET value = json_set(value, '$.dropped.reason', CASE value ->> '$.dropped.reason'
     WHEN 'The conversation can no longer receive messages' THEN 'channelGone'
