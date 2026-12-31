@@ -123,6 +123,27 @@ it('counts accepted decisions only on arrivals that passed source filtering', ()
   store.close()
 })
 
+it('lists window decisions only for arrivals that passed source filtering', () => {
+  const store = new Store(join(directory, 'decision-window.sqlite'))
+  const trigger = (id: string) => ({ id, source: 'feishu', threads: [{ source: 'feishu', id: 'x' }], actor: { source: 'feishu', id: 'a' }, human: true, at: '2026-09-23T00:00:00Z', text: id, meta: {} })
+  store.triggers.save(trigger('kept'))
+  store.triggers.save(trigger('kept2'))
+  store.triggers.save(trigger('filtered'))
+  store.triggers.saveDisposition('filtered', { filtered: { code: 'chat_not_allowed' }, fanout: [], at: '' })
+  const decision = (id: string, triggerIds: string[]): Decision => ({ id, evalId: '', threadKey: 'feishu:x', triggerIds, policyVersion: '', at: id, kind: 'accept', reason: [], strength: 'explicit' })
+  store.decisions.save(decision('d1', ['kept']))
+  store.decisions.save(decision('d2', ['filtered']))
+  // A decision that also links a kept arrival is counted by `flow` and stays in the window list.
+  store.decisions.save(decision('d3', ['filtered', 'kept2']))
+  const since = '2026-09-22T00:00:00Z'
+  expect(store.read.decisions({ kinds: ['accept'], since }, 0, 10).items.map(item => item.id)).toEqual(['d3', 'd1'])
+  expect(store.read.decisions({ kinds: [], since }, 0, 10).items.map(item => item.id)).toEqual(['d3', 'd1'])
+  // Without a window all decisions are listed, including those only on filtered arrivals.
+  expect(store.read.decisions({ kinds: [], since: '' }, 0, 10).items.map(item => item.id)).toEqual(['d3', 'd2', 'd1'])
+  expect(store.read.flow(since)).toEqual({ judged: 2, accepted: 2 })
+  store.close()
+})
+
 it('links a Thread to the page its Source named, or else to the message that started it', () => {
   const store = new Store(join(directory, 'links.sqlite'))
   const thread = (keyValue: string, source: string, id: string, meta: Record<string, unknown> = {}) => store.threads.save({ key: keyValue, ref: { source, id }, createdAt: '', subscriptions: [], correlated: [], pending: [], meta })
