@@ -175,6 +175,22 @@ it('lists an Eval past its deadline, and as dsh-superagent\'s own errors only pa
   expect(found.filter(item => item.kind === 'source-error').map(item => item.source.health.name)).toEqual(['feishu', 'history'])
 })
 
+it('reports an unavailable Eval even when many newer unavailable decisions sit on another Thread', () => {
+  const host = views()
+  const now = Date.now()
+  const thread = (id: string) => store.threads.save({ key: `github:${id}`, ref: { source: 'github', id }, createdAt: '', subscriptions: [], correlated: [], pending: [], meta: {} })
+  thread('noisy'); thread('quiet')
+  const decision = (id: string, threadKey: string, time: number, extra: Record<string, unknown> = {}) =>
+    store.decisions.save({ id, evalId: '', threadKey, triggerIds: [`t-${id}`], policyVersion: '', at: new Date(time).toISOString(),
+      kind: 'unavailable', reason: [{ code: 'timeout' }], strength: 'explicit', ...extra })
+  // The quiet Thread's failure is older but still inside the 24-hour overview window.
+  decision('quiet-1', 'github:quiet', now - 2 * 3_600_000)
+  // 200 newer dismissed failures on the noisy Thread would fill a fixed newest-decisions cap.
+  for (let index = 0; index < 200; index++) decision(`noisy-${index}`, 'github:noisy', now - index * 1_000, { dismissed: true })
+  const found = problems(host).filter(problem => problem.kind === 'eval-unavailable')
+  expect(found).toEqual([expect.objectContaining({ decisionId: 'quiet-1', thread: expect.objectContaining({ key: 'github:quiet' }) })])
+})
+
 it('says no Source runs when every Source is off, and states a Source missing or off', () => {
   const host = views()
   expect(problems(host).map(item => item.kind)).not.toContain('no-source')
