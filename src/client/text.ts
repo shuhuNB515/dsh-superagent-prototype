@@ -50,8 +50,9 @@ export function when(value: string | undefined, lang: string): string {
   if (Math.abs(seconds) < 86_400) {
     const relative = new Intl.RelativeTimeFormat(timeLocale(lang), { numeric: 'auto' })
     if (Math.abs(seconds) < 60) return relative.format(0, 'second')
-    if (Math.abs(seconds) < 3600) return relative.format(Math.round(seconds / 60), 'minute')
-    return relative.format(Math.round(seconds / 3600), 'hour')
+    // Cap each unit below the next band so rounding near a boundary never renders "60 minutes" or "24 hours".
+    if (Math.abs(seconds) < 3600) return relative.format(Math.sign(seconds) * Math.min(59, Math.round(Math.abs(seconds) / 60)), 'minute')
+    return relative.format(Math.sign(seconds) * Math.min(23, Math.round(Math.abs(seconds) / 3600)), 'hour')
   }
   const sameYear = date.getFullYear() === new Date().getFullYear()
   const year = sameYear ? {} : { year: 'numeric' } as const
