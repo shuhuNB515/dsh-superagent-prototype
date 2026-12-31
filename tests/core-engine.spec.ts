@@ -792,6 +792,24 @@ describe('worker reports', () => {
     expect(cleared).not.toHaveProperty('attention')
     expect(h.withdrawn).toEqual([key('attention-reply', asked.attention!.id), key('attention-reply', replaced.attention!.id)])
   })
+  it('replaces an attention when the same question is raised by another message, and routes the reply to the new asker', () => {
+    const h = harness()
+    const ticketId = accepted(h).ticketId!
+    const other = trigger('2', { actor: guest, channel: { source: 'chat', thread: 't1', address: { message: '2' } } })
+    h.engine.receive(other)
+    const first = h.engine.report(ticketId, { state: 'progress', summary: 'asking', question: 'Which color?', askedBy: '1' })
+    expect(first.attention).toMatchObject({ question: 'Which color?', triggerId: '1' })
+    // A report that names no new asker keeps the question and its routing.
+    expect(h.engine.report(ticketId, { state: 'blocked', summary: 'still waiting' }).attention).toEqual(first.attention)
+    h.tick(1)
+    const rerouted = h.engine.report(ticketId, { state: 'progress', summary: 'asking again', question: 'Which color?', askedBy: '2' })
+    expect(rerouted.attention).toMatchObject({ question: 'Which color?', triggerId: '2' })
+    expect(rerouted.attention!.id).not.toBe(first.attention!.id)
+    // The unsent reply for the earlier routing is withdrawn, and the question now goes where message 2 was written.
+    expect(h.withdrawn).toEqual([key('attention-reply', first.attention!.id)])
+    h.engine.reply({ purpose: 'attention', ticketId, question: 'Which color?', text: 'Which color?' })
+    expect(h.outbox.at(-1)).toMatchObject({ channel: other.channel, text: 'Which color?' })
+  })
   it('ends the ticket on a final report: dropped drops it, ready completes it unless it follows a Source\'s Thread that is open', () => {
     const outcome = (state: 'ready' | 'dropped' | 'failed', follows: boolean, closed = false) => {
       const h = harness()
