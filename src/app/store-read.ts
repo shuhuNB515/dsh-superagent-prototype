@@ -68,6 +68,9 @@ export function storeReads(db: DatabaseSync) {
   },
   /** Newest decisions of the given kinds, for surfaces that must surface rare outcomes among many ignores. */
   decisionsOfKinds: (kinds: string[], limit = 30): Decision[] => db.prepare(`SELECT value FROM decision WHERE json_extract(value, '$.kind') IN (${kinds.map(() => '?').join(',')}) ORDER BY rowid DESC LIMIT ?`).all(...kinds, limit).map(row => JSON.parse(String(row.value)) as Decision),
+  /** Decisions of the given kinds at or after `since`, newest first, without a limit so a noisy Thread cannot crowd another out of the window. */
+  decisionsOfKindsSince: (kinds: string[], since: string): Decision[] => db.prepare(`SELECT value FROM decision WHERE json_extract(value, '$.kind') IN (${kinds.map(() => '?').join(',')})
+    AND json_extract(value, '$.at') >= ? ORDER BY rowid DESC`).all(...kinds, since).map(row => JSON.parse(String(row.value)) as Decision),
   /** Messages whose `reply` effect failed, with consecutive failure count and last error, oldest first. */
   failingReplies: (): (Receipt & { attempts: number; error: string })[] => db.prepare(`SELECT o.value, e.attempts, e.error FROM effect e
     JOIN outbox o ON o.id = e.key WHERE e.kind = 'reply' AND e.attempts > 0 ORDER BY e.seq`).all()
