@@ -223,7 +223,7 @@ export class Evals extends EnginePart {
   /** End a Thread's Eval as unavailable for `reason` and queue its Triggers, except `without`, for a new Eval ahead of the others. */
   private reassess(thread: Thread, reason: Reason, without: string[] = []): Decision {
     const ids = thread.evaluating!.triggerIds.filter(id => !without.includes(id))
-    const decision = this.finish(thread, thread.evaluating!, { kind: 'unavailable', reason: [reason] })
+    const decision = this.finish(thread, thread.evaluating!, { kind: 'unavailable', reason: [reason] }, without)
     const current = this.repo.threads.get(thread.key)!
     current.pending = [...ids, ...current.pending.filter(id => !ids.includes(id))]
     this.repo.threads.save(current)
@@ -319,8 +319,8 @@ export class Evals extends EnginePart {
     return decision
   }
   /** Record an Eval's Decision; the Thread's own Eval ends with it, while a gate-only one leaves the Thread's Eval going. */
-  private finish(thread: Thread, evaluation: Evaluation, outcome: Finished): Decision {
-    const decision = this.record(thread, evaluation, outcome)
+  private finish(thread: Thread, evaluation: Evaluation, outcome: Finished, kept: readonly string[] = []): Decision {
+    const decision = this.record(thread, evaluation, outcome, kept)
     // Direct (gate-only) evaluations do not clear the thread's active evaluation.
     if (thread.evaluating?.id !== evaluation.id) return decision
     delete thread.evaluating; delete thread.expired
@@ -328,13 +328,18 @@ export class Evals extends EnginePart {
     this.options.assessor.release?.(evaluation.id)
     return decision
   }
-  private record(thread: Thread, evaluation: Evaluation, outcome: Finished): Decision {
+  /**
+   * Record an Eval's Decision and point its Triggers at it, except those in `kept`, which keep the disposition another
+   * outcome already gave them, such as a Trigger routed to a ticket or one that had started a ticket already.
+   */
+  private record(thread: Thread, evaluation: Evaluation, outcome: Finished, kept: readonly string[] = []): Decision {
     const at = this.now()
     const decision: Decision = { id: key('decision', evaluation.id), evalId: evaluation.id, threadKey: thread.key, triggerIds: evaluation.triggerIds,
       policyVersion: evaluation.policyVersion, at, kind: outcome.kind, reason: outcome.reason, strength: evaluation.strength,
       ...(outcome.ticketId ? { ticketId: outcome.ticketId } : {}), ...(outcome.mandate ? { mandate: outcome.mandate } : {}), ...(outcome.audit ? { audit: outcome.audit } : {}) }
     this.repo.decisions.save(decision)
     for (const id of evaluation.triggerIds) {
+      if (kept.includes(id)) continue
       const disposition = this.repo.triggers.disposition(id) ?? { fanout: [], at }
       this.repo.triggers.saveDisposition(id, { ...disposition, evalId: evaluation.id, decisionId: decision.id })
     }

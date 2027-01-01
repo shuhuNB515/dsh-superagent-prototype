@@ -904,6 +904,10 @@ describe('attach', () => {
     h.engine.attach(ticketId, '3'); h.pump()
     expect(h.repo.decisions.byThread('chat:x')).toEqual([expect.objectContaining({ kind: 'unavailable', triggerIds: ['2', '3'],
       reason: [{ code: 'routed', triggerId: '3', values: { ticket: ticketId } }] })])
+    const reassessed = h.repo.decisions.byThread('chat:x')[0]!
+    expect(h.repo.triggers.disposition('2')?.decisionId).toBe(reassessed.id)
+    // The message the ticket received is the ticket's now: the unavailable Decision for the rest does not judge it.
+    expect(h.repo.triggers.disposition('3')?.decisionId).toBeUndefined()
     expect(h.engine.candidate('2')?.triggers.map(item => item.id)).toEqual(['2'])
     expect(followupOwners(h.repo.triggers.get('3')!, h.repo)).toEqual([ticketId])
     expect(() => h.engine.attach(other, '3')).toThrow(new UserError('workerDecides', { tickets: ticketId }))
@@ -1365,6 +1369,21 @@ describe('final review', () => {
       values: { ticket: decision.ticketId } }] })
     expect(h.repo.decisions.byThread('chat:t1').some(item => item.kind === 'unavailable')).toBe(false)
     expect(h.repo.threads.get('chat:t1')).not.toHaveProperty('evaluating')
+  })
+  it('keeps the accept Decision on an already accepted Trigger when an Eval an earlier version left holding it is assessed again', () => {
+    const h = harness()
+    const decision = accepted(h)
+    h.engine.receive(trigger('2')); h.pump()
+    // An earlier version could leave an Eval holding both an accepted Trigger and a newer one on the Thread.
+    const thread = h.repo.threads.get('chat:t1')!
+    h.repo.threads.save({ ...thread, evaluating: { id: 'old-eval', threadKey: 'chat:t1', triggerIds: ['1', '2'], primary: '1', strength: 'explicit',
+      actor: member, basis: { via: 'listed' }, policyVersion: 'v1', startedAt: '2026-09-23T00:00:00Z', deadline: '2999-01-01T00:00:00.000Z' } })
+    expect(h.engine.decide('1', { kind: 'accept', title: 'Again', scope: 'small', reason: 'replayed' })).toEqual(decision)
+    const unavailable = h.repo.decisions.byThread('chat:t1').at(-1)!
+    expect(unavailable).toMatchObject({ kind: 'unavailable', triggerIds: ['1', '2'], reason: [{ code: 'acceptedBefore', values: { trigger: '1' } }] })
+    expect(h.repo.triggers.disposition('1')?.decisionId).toBe(decision.id)
+    expect(h.repo.triggers.disposition('2')?.decisionId).toBe(unavailable.id)
+    expect(h.repo.threads.get('chat:t1')?.pending).toEqual(['2'])
   })
   it('clears the count of expired Evals when the gate ignores what a Thread queued', () => {
     const h = harness()
