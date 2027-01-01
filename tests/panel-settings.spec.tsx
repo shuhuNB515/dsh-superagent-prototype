@@ -3,7 +3,7 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Fields } from '../src/client/settings-kit.tsx'
-import { expect, it, onTestFinished } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import { zh } from '../src/client/locales.ts'
 import { usePanel, mount, remount, settle, all, find, tab, click, type, text, field } from './fixtures/panel.tsx'
 import { server } from './fixtures/panel-server.ts'
@@ -144,4 +144,22 @@ it('lists the settings groups stages first, opens each stage\'s group from its s
   await remount()
   await click(tab(zh['tab.settings']))
   expect(document.querySelector('.dt-settings-link[aria-current="page"]')?.textContent).toBe(zh['promptPart.runtime/work'])
+})
+it('refreshes an open configuration history when processing is paused elsewhere', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  onTestFinished(() => { vi.useRealTimers() })
+  await mount()
+  await click(zh['tab.execution'])
+  await click(find(zh['tab.settings'], '.dt-status-head button'))
+  await click(zh.configHistory)
+  const loads = () => server.requests.filter(request => request.path === 'policy/history').length
+  expect(loads()).toBe(1)
+  // Pausing from the Execution status page or another tab saves the pause block's own revision, not the executor's.
+  server.settings = { ...server.settings, paused: true }
+  server.revisions.pause = 1
+  server.history = { ...server.history, current: 4, items: [...server.history.items, { revision: 5, savedAt: '2026-09-24T00:00:00Z',
+    source: 'panel', policyVersion: '9876543210fedcba', policyChanged: false, notified: [], block: 'pause', changes: [{ code: 'paused' }] }] }
+  await act(async () => { await vi.advanceTimersByTimeAsync(5000) }); await settle()
+  expect(loads()).toBe(2)
+  expect(text()).toContain(zh['change.paused'])
 })

@@ -25,6 +25,8 @@ export function settingsView(store: Store, sources: SourceRegistry, health: Heal
   const block = <V>(name: 'policy' | 'eval' | 'executor', value: V) => ({ value, revision: store.blockRevision(name) })
   return {
     policyVersion: policyVersion(settings),
+    /** Pausing keeps its own save revision so an open configuration history refreshes when it changes. */
+    pauseRevision: store.blockRevision('pause'),
     blocks: { policy: block('policy', settings.policy), eval: block('eval', settings.eval), executor: block('executor',
       settings.executor) },
     sources: sources.instances(settings).map(instance => {
