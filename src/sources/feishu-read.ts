@@ -150,6 +150,10 @@ function sourceRef(trigger: Trigger): FeishuRef {
   if (!ref) throw new Error('A Feishu source trigger is required')
   return ref
 }
+/** The cursor a paged resource's `next_resource` names, as the reader's `next`. */
+function nextCursor(resource: string | null | undefined): string | undefined {
+  return resource ? decodeURIComponent(resource.split('/').at(-1)!) : undefined
+}
 export const feishuThreadContext: ThreadContext<{ readPageSize: number }> = {
   messageId: trigger => String(trigger.meta.messageId ?? ''),
   read: async (commands, trigger, part, cursor, config) => {
@@ -157,12 +161,14 @@ export const feishuThreadContext: ThreadContext<{ readPageSize: number }> = {
     const resource = `feishu/${trigger.id}/${part}${cursor ? '/' + encodeURIComponent(cursor) : ''}`
     const body = await feishuRead(commands, ref, resource, config.readPageSize)
     if (part === 'thread' && body.status === 'no_thread') {
-      // Fall back to preceding chat messages when the trigger message does not belong to a topic thread.
-      const around = await chatAround(commands, ref, undefined, 5, 0)
-      return { messages: around.messages, body: { status: 'chat_neighbours', messages: around.messages }, status: 'chat_neighbours' }
+      // Fall back to chat messages around the trigger when it does not belong to a topic thread; later pages continue that
+      // conversation with the cursor of the previous page, since the trigger has no thread to page through.
+      const around = await chatAround(commands, ref, cursor, 5, 0)
+      return { messages: around.messages, next: nextCursor(around.next_resource), body: { ...around, status: 'chat_neighbours' },
+        status: 'chat_neighbours' }
     }
     const messages = 'messages' in body ? body.messages : body.message ? [body.message] : []
-    const next = 'next_resource' in body && body.next_resource ? decodeURIComponent(body.next_resource.split('/').at(-1)!) : undefined
+    const next = 'next_resource' in body ? nextCursor(body.next_resource) : undefined
     return { messages, next, body: { ...body }, status: body.status }
   },
   images: admissionImageKeys,
