@@ -2,7 +2,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { expect, it, vi } from 'vitest'
-import { stopSubagents, untilQuiet } from '../src/executor/background.ts'
+import { stopSubagents, until, untilQuiet } from '../src/executor/background.ts'
 import { jobRegistry } from './fixtures/host.ts'
 
 /** A context with DSH's job registry and subagents, and an idle worker agent with one live subagent, `child-1`. */
@@ -60,6 +60,22 @@ it('joins a worker\'s subagents once for the looks that wait on them, as DSH can
     expect(await quiet).toBe(false)
   }
   expect(subagents.waitForChildren).toHaveBeenCalledTimes(1)
+})
+
+it('keeps the work an already stopped wait leaves running from rejecting unhandled', async () => {
+  const rejections: unknown[] = []
+  const record = (reason: unknown) => { rejections.push(reason) }
+  process.on('unhandledRejection', record)
+  try {
+    let fail!: (error: Error) => void
+    const work = new Promise<boolean>((_, reject) => { fail = reject })
+    const stop = new AbortController()
+    stop.abort()
+    expect(await until(work, stop.signal)).toBe(false)
+    fail(new Error('the subagents of the worker failed'))
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(rejections).toEqual([])
+  } finally { process.off('unhandledRejection', record) }
 })
 
 it('gives up a release of subagents that does not end within 10 seconds, and cancels the turn their ends woke', async () => {
