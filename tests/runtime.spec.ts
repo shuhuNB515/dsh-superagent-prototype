@@ -239,6 +239,13 @@ it('relays an explicit member mention as a candidate and creates the ticket, ack
   expect(first.trigger).not.toHaveProperty('read')
   expect(await route({ kind: 'accept', trigger_id: trigger.id, title: 'again', worktree_name: worktreeName, acknowledgement: 'x' })).toMatchObject({ ticket: { ticket_id: ticket.id } })
 })
+it('marks a launched Assignment started once, after its first message reached the worker', async () => {
+  const started = vi.spyOn(runtime.engine, 'assignmentStarted')
+  const { ticket } = await acceptedTicket()
+  expect(started.mock.calls).toEqual([[ticket.id, ticket.assignments[0]!.id]])
+  // The worker's Session holds the message the launch marked started with.
+  expect(relays(`worker-${ticket.id}`)).toHaveLength(1)
+})
 
 it('fans a person\'s later thread message out to the live worker as context and tells the orchestrator, without an Eval', async () => {
   const { ticket, sessionId } = await acceptedTicket()
