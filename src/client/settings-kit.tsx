@@ -127,7 +127,9 @@ export function ConfigHistory({ blocks, versions, focus }: { blocks: string[]; v
   const [open, setOpen] = useState(!!focus)
   const [data, setData] = useState<HistoryView>()
   const [error, setError] = useState<string>()
-  const revisions = JSON.stringify([Object.values(settings.blocks).map(block => block.revision), sources.map(source => source.revision)])
+  // Include the pause revision, which is not one of the blocks: pausing or resuming saves history the listed panels show.
+  const revisions = JSON.stringify([settings.pauseRevision, Object.values(settings.blocks).map(block => block.revision),
+    sources.map(source => source.revision)])
   useEffect(() => { if (open) call('GET policy/history').then(setData, failure => setError(errorText(failure))) }, [open, call, revisions])
   const listed = (block: string | undefined) => block ? blocks.some(item => item === block || (item.endsWith(':')
     && block.startsWith(item))) : blocks.includes('policy')
